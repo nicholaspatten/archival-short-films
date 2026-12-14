@@ -28,3 +28,5 @@ __pycache__/
 *.pyc
 .cache/
 .DS_Store
+.env
+!.env.example
