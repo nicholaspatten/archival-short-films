@@ -1,136 +1,51 @@
 ---
 name: archival-short-films
-description: Make wordless, music-driven archival short films (60-120 s) from public-domain video, stills and clean music across 11 open archives (publicfootagearchive.com, Internet Archive, NASA, Library of Congress, Europeana, Wikimedia Commons, Smithsonian, The Met, Rijksmuseum, National Gallery of Art, NYPL). Use when asked to scour archives and cut an abstract short film from a theme.
+description: Make wordless, music-driven archival short films (60-120 s) from 35 free video, image and music archives (NASA, Internet Archive, Library of Congress, Europeana, Wikimedia Commons, Openverse, museums like the Met, Rijksmuseum, Art Institute of Chicago, ESO/ESA space imagery, publicfootagearchive.com and more). Use when asked to scour open archives and cut an abstract short film from a theme.
 ---
 
 # Archival short films (wordless, music-driven, from open archives)
 
-Make a 60-120 second wordless film from public-domain archival video, stills and clean music. The fun is surprise: scour many archives for a theme, find images that rhyme, and cut them into an abstract narrative that the viewer *feels* without any text. Eleven sources are verified below (all tested live; recipes are copy-paste).
+Make a 60-120 second wordless film from public-domain archival video, stills and clean music. The fun is surprise: scour many archives for a theme, find images that rhyme, and cut them into an abstract narrative that the viewer *feels* without any text. It ships with 35 free sources (25 need no key) for video, stills and music, a registry (sources.json) and helper scripts, and works with any agent that has a shell, curl, python3 and ffmpeg.
 
 ## 0. Principles
 - No text overlays, titles or captions by default. The picture + music carry the idea. (Credits go in the deliverable message and clips.csv, not on screen, unless asked.)
 - Surprise over literalism: map the theme to 4-6 *motifs* (e.g. "time" -> clocks, hourglass, tides, trains, aging hands, moon phases) and let unrelated archives rhyme through shape, motion or gesture.
 - Every film gets a deliberately different look (grade, frame treatment, pacing, music genre) from the last one. Do not recycle the previous film's look.
 - Clean audio is non-negotiable (section 4). Crackly 78rpm/shellac "static" music ruins a film.
-- Prefer the bundled scripts if present (scripts/search_sources.py, contact_sheet.sh, beats.py, noise_check.sh, build.py). Everything they do is also spelled out below so this skill works standalone.
+- Prefer the bundled scripts (scripts/search_sources.py, contact_sheet.sh, beats.py, noise_check.sh, build.py, credits.py). Everything they do is also spelled out below so this skill works standalone.
 
 ## 1. Intake (ask once, in one message, then proceed; use defaults for anything unanswered)
 - Theme / feeling (required). Length: default 60-120 s (aim ~100 s). Mood: default reflective, warm, a touch of wonder. Audience: default **kid-safe** if a child might watch or if unknown; only ask "kid-safe?" when it's genuinely unknown. Music taste: default clean jazz/classical/ambient that fits the mood.
 - Defaults: 16:9, 1920x1080, 24 fps, no text overlays, one soundtrack, one clear ending.
 - Make a work folder: `project/{raw,seg,sheets,music}`. Keep `pool.json` (candidates) and `clips.csv` (final provenance).
 
-## 2. Source map (verified live)
-| Source | Video | Audio | Stills | Key? | License handle | Notes |
-|---|---|---|---|---|---|---|
-| publicfootagearchive.com (PFA) | yes (576x428 previews) | no | no | none | US gov film, PD | Best for mid-century gov/stock/spy/atomic-age footage; low-res, grade+grain hides it |
-| Internet Archive | yes | yes | low-res | none | `licenseurl` often missing; use PD collections (prelinger, nasa, FedFlix, musopen) | Biggest pool; verify on item page |
-| NASA | yes | podcasts | yes | none | NASA media: generally PD (no endorsement/likeness) | https only; hrefs contain spaces; some audio is huge |
-| Library of Congress | yes | mostly 78rpm shellac | yes | none | read `rights_advisory` per item | National Jukebox = shellac: never as music |
-| Europeana | yes | yes | yes | `api2demo` demo key works (get a free key for volume) | `reusability=open` + read `rights` | Download whole files (Range fragments lack the moov atom) |
-| Wikimedia Commons | yes (.ogv/.webm) | yes (.ogg) | yes | none | `LicenseShortName` (PD / CC0 / CC-BY needs credit / CC-BY-SA) | Search error arrives as HTTP 200: retry |
-| Smithsonian Open Access | no | no | yes | DEMO_KEY (tiny quota); free key at api.data.gov | `media_usage:CC0` | Hit 429 quickly with DEMO_KEY |
-| The Met | no | no | yes | none | isPublicDomain (CC0) | v1 search was retired (HTTP 410): use v1.1 |
-| Rijksmuseum | no | no | yes (IIIF, huge) | none | open data (CC0/PD) | Linked Art: 4 hops from search to image |
-| National Gallery of Art | no | no | yes (IIIF) | none | `openaccess=1` in CSV | Search via GitHub CSV (no live API) |
-| NYPL | no | no | yes | API needs free token -> use the PD CSV mirror | NYPL PD list | images.nypl.org needs https; site search is bot-walled |
-Stills only (Met, Rijks, NGA, SI, NYPL, most IA images) get a **Ken Burns** move (section 5). Video-capable: PFA, IA, NASA, LoC, Europeana, Commons.
+## 2. Sources (35 in `sources.json`; full recipes in [SOURCES.md](SOURCES.md))
+| Media | No key needed (verified live) | Free key (set env var; skipped cleanly if unset) |
+|---|---|---|
+| Video | pfa, ia, nasa, svs, loc, europeana, commons, eso, esawebb, esahubble | pexels, pixabay, dvids, dpla, nara |
+| Stills | ia, nasa, svs, loc, europeana, commons, openverse_images, smithsonian, met, rijks, nga, nypl, aic, cma, wellcome, getty, mia, eso, esawebb, esahubble | pexels, pixabay, dvids, flickr_commons, harvard, dpla, trove, nara |
+| Audio / music | ia, ia_military_bands, musopen, nasa, loc, europeana, commons, openverse_audio, ccmixter | freesound, dvids, dpla, nara |
+Notes: europeana and smithsonian use public demo keys unless `EUROPEANA_KEY` / `SI_API_KEY` is set. `smk` ships disabled (unreachable when tested). CC BY sources needing credit: eso, esawebb, esahubble, ccmixter, and CC BY items from commons, openverse, wellcome, europeana. Stills get a Ken Burns move (section 6).
 
-## 3. Recipes (curl, tested). Always send a User-Agent; use `-L` and `--retry 2`.
-Set `Q=clock` (URL-encode spaces as %20 or +).
-
-### 3.1 publicfootagearchive.com (first-class source)
-- Search JSON (all collections): `curl -s "https://publicfootagearchive.com/api/search?q=$Q"` . Restrict to a collection with `in=`: `spies`, `stock-shots`, `iron-curtain` (same as the site URLs `/search/?in=spies`). Returns an array of *shots*: `{id, caption, from, length, levels:[t,e], ...}`. `from`/`length` are seconds inside the film file; `levels` is a brightness/contrast hint (feed to build.py "levels").
-- Media: `https://publicfootagearchive.com/media/<id>.mp4` (576x428 preview of that shot; `-L`). Human page: `https://publicfootagearchive.com/search/?shot=<id>` (use as the clip's source URL).
-- Download: ```bash
-curl -sL -o raw/pfa_<id>.mp4 "https://publicfootagearchive.com/media/<id>.mp4"
-```
-- Grade it (grain + levels + crop 4 px edges) and use short shots (1-4 s); the previews are small, so don't hold them long full-screen without grain.
-- License: US-government films (NARA) = public domain in the US. Still run the safety pass: many shots are war, weapons, bodies, or smoking.
-
-### 3.2 Internet Archive
+Quick start (any agent with a shell):
 ```bash
-# video search (PD collections or explicit PD licenseurl); change mediatype to audio / image
-curl -s "https://archive.org/advancedsearch.php?q=(clock)+AND+mediatype:movies+AND+(licenseurl:*publicdomain*+OR+licenseurl:*zero*+OR+collection:(prelinger+OR+nasa+OR+FedFlix))&fl[]=identifier&fl[]=title&fl[]=licenseurl&rows=10&output=json&sort[]=downloads+desc"
-# files for an item, then download the smallest mp4 (derivative) - originals can be GBs
-curl -s "https://archive.org/metadata/<identifier>" | python3 -c "import sys,json;[print(f['name'],f.get('size'),f.get('length')) for f in json.load(sys.stdin)['files'] if f['name'].endswith(('.mp4','.ogv','.mp3'))]"
-curl -sL -o raw/ia.mp4 "https://archive.org/download/<identifier>/<file.mp4>"
+python3 scripts/search_sources.py --list                                    # sources, media types, key status
+python3 scripts/search_sources.py "clock" --type video -n 6 -o pool.json    # every enabled source with video
+python3 scripts/search_sources.py "clock" --type image --sources aic,met,nga,eso -o pool.json   # merges into the same pool
+python3 scripts/search_sources.py download "<media_url>" -o raw/clock1.mp4
 ```
-Gotchas: `licenseurl` is frequently absent even for PD items - open `https://archive.org/details/<identifier>` and confirm. Image items are thumbnail quality. Music: Musopen collection is Public Domain Mark (section 4).
+Each pool entry: source, id, title, page_url, media_url, media_type, license, license_url, attribution, creator, width, height, duration, pd. Copy the entry into the shot's `meta` in plan.json so clips.csv and credits carry it. No scripts? Use the curl recipes in SOURCES.md directly.
 
-### 3.3 NASA (no key)
-```bash
-curl -s "https://images-api.nasa.gov/search?q=moon&media_type=video&page_size=10"   # media_type: video|audio|image
-curl -s "https://images-api.nasa.gov/asset/<nasa_id>"      # list of hrefs; pick ~medium.mp4 / ~small.mp4 / ~large.jpg / ~128k.mp3
-curl -sL -o raw/nasa.mp4 "https://assets.nasa.gov/video/<id>/<id>~medium.mp4"   # replace http:// with https:// and %20 for spaces
-```
-Gotchas: `http://` links return "Empty reply"; some "audio" items are 80 MB podcasts. NASA content is generally PD but astronauts/logos carry non-endorsement rules - fine for art, don't imply endorsement.
-
-### 3.4 Library of Congress (no key)
-```bash
-curl -s "https://www.loc.gov/search/?q=clock&fa=online-format:video&fo=json&c=10"   # also online-format:audio|image
-curl -s "https://www.loc.gov/item/<id>/?fo=json"     # item JSON: .resources[].files[][] has {mimetype,url,size}; .item.rights_advisory = rights
-curl -sL -o raw/loc.mp4 "<url of the video/mp4 file>"
-```
-Item JSON can take 10-60 s: fetch in parallel with a long timeout. Rights vary item by item - read `rights_advisory`. Audio from the National Jukebox is 78rpm shellac: not usable as film music.
-
-### 3.5 Europeana (demo key `api2demo`)
-```bash
-curl -s "https://api.europeana.eu/record/v2/search.json?wskey=api2demo&query=clock&qf=TYPE:VIDEO&reusability=open&rows=10&profile=standard"   # TYPE: VIDEO|SOUND|IMAGE
-# each item: .edmIsShownBy[0] = media URL, .rights[0] = license URI, .guid = page
-curl -sL -o raw/eu.mp4 "<edmIsShownBy>"      # download the WHOLE file; a Range/partial mp4 has no moov atom and won't decode
-```
-Rights: prefer `publicdomain/mark` and `publicdomain/zero`; CC-BY needs credit; avoid `-nc`/`-nd`. Demo key is rate-limited: get a free key (pro.europeana.eu) for heavy use.
-
-### 3.6 Wikimedia Commons (no key)
-```bash
-curl -s -G "https://commons.wikimedia.org/w/api.php" --data-urlencode "gsrsearch=filetype:video clock" \
-  -d action=query -d generator=search -d gsrnamespace=6 -d gsrlimit=20 -d prop=imageinfo \
-  --data-urlencode "iiprop=url|mime|size|extmetadata" -d iiextmetadatafilter=LicenseShortName -d format=json
-```
-`filetype:` values: `video`, `audio`, `bitmap`. Gotcha: when busy it answers **HTTP 200** with `{"error":{"code":"cirrussearch-too-busy-error"}}` - sleep 2-10 s and retry up to 6 times. `.ogv`/`.ogg` report mime `application/ogg`. License in `extmetadata.LicenseShortName.value` (use "Public domain", "CC0"; CC-BY needs credit). Download `imageinfo[0].url` directly; ffmpeg reads ogv/webm fine.
-
-### 3.7 Smithsonian Open Access (stills; DEMO_KEY)
-```bash
-curl -s "https://api.si.edu/openaccess/api/v1.0/search?api_key=DEMO_KEY&q=clock+AND+online_media_type:Images+AND+media_usage:CC0&rows=10"
-# image: .response.rows[].content.descriptiveNonRepeating.online_media.media[0].content  (ids.si.edu URL) + "&max=2400"
-curl -sL -o raw/si.jpg "https://ids.si.edu/ids/deliveryService?id=<ID>&max=2400"
-```
-DEMO_KEY has a tiny hourly quota (HTTP 429): batch your searches or use a free api.data.gov key (`SI_API_KEY`). No video/audio.
-
-### 3.8 The Met (stills, no key)
-```bash
-curl -s "https://collectionapi.metmuseum.org/public/collection/v1.1/search?q=clock&hasImages=true&isPublicDomain=true&limit=20"   # v1 /search is gone (410)
-curl -s "https://collectionapi.metmuseum.org/public/collection/v1/objects/<objectID>"   # .primaryImage (full), .objectURL, .title
-```
-
-### 3.9 Rijksmuseum (stills, no key; Linked Art)
-```bash
-H='Accept: application/ld+json'
-curl -s -H "$H" "https://data.rijksmuseum.nl/search/collection?title=clock&imageAvailable=true"      # .orderedItems[].id
-curl -s -H "$H" "<object id>"                      # .shows[0].id   (VisualItem)
-curl -s -H "$H" "<VisualItem id>"                  # .digitally_shown_by[0].id (DigitalObject)
-curl -s -H "$H" "<DigitalObject id>"               # .access_point[0].id = IIIF image URL
-curl -sL -o raw/rijks.jpg "<IIIF base>/full/2400,/0/default.jpg"                          # request a width; full is enormous
-```
-
-### 3.10 National Gallery of Art (stills; CSV open data)
-```bash
-curl -sL -o nga_images.csv "https://raw.githubusercontent.com/NationalGalleryOfArt/opendata/main/data/published_images.csv"   # ~100 MB, cache it
-# filter in python: openaccess==1 and viewtype=="primary" and keywords in assistivetext; image = iiifurl + "/full/!2400,2400/0/default.jpg"
-```
-Page: `https://www.nga.gov/collection/art-object-page.<depictstmsobjectid>.html`. No live search API; the CSV is the key-free route.
-
-### 3.11 NYPL (stills; PD CSV mirror)
-```bash
-curl -sL -o nypl_pd.csv "https://raw.githubusercontent.com/NYPL-publicdomain/data-and-utilities/master/items/pd_items_1.csv"
-# filter: Resource Type == "still image" and keywords in Title/Subject Topical/Description; image id is in the "First Image" column (id=...)
-curl -sL -o raw/nypl.jpg "https://images.nypl.org/index.php?id=<imageID>&t=g"      # t=g full res (can be 9000 px); t=w ~760 px. https only
-```
-The official API (api.repo.nypl.org) needs a free token and the site search is bot-walled, hence the CSV route.
+## 3. Adding a new source (5 steps)
+1. **Probe** with curl: find a JSON search endpoint (look for "API", "open access", "developers", IIIF, or a bulk CSV on GitHub). Confirm a licence filter exists (CC0/PD/"open access") and that a full-size media URL can be built from a result.
+2. **Prove it**: one real search and one real download (`ffprobe` the file). Note the key (env var name), rate limits, gotchas (https only, Referer needed, bot walls).
+3. **Register** it in `sources.json`: `id, name, media_types, base_url, search_url, license_filter, media_url, key_env, key_required, key_url, rate_limit, fallback, attribution, verified` (+ `enabled: false` if unverified).
+4. **Handler**: add `def s_<id>(q, typ, n, key, cfg)` to `scripts/search_sources.py` returning `item(source, id, title, media_type, media_url, page_url, license, license_url=..., creator=..., width=..., height=..., duration=...)`; return `[]` for media types it lacks. Keys arrive only via the registry's env var.
+5. **Document** a recipe in SOURCES.md (search, licence filter, media URL, key, gotchas) and run `search_sources.py "test" --sources <id>` plus one download.
 
 ## 4. Music (the part that makes or breaks it)
 - **Clean recordings only.** Hard rule: no crackly 78rpm / shellac / early-acoustic transfers (LoC National Jukebox, most pre-1930 jazz). A user rejected one such film as "all static noise".
-- Good sources: US-government military bands on Internet Archive (e.g. US Navy/Army/Air Force band recordings), the Musopen Collection on IA (Public Domain Mark; modern performances of classical works), CC0 libraries (Pixabay Music, Free Music Archive CC0, Wikimedia Commons `Category:Music` CC0/PD), and modern recordings released as CC0 (including AI-generated CC0 tracks: clean, but flag them as AI-made in the credit).
+- Good sources: `ia_military_bands` and `musopen` (no key), Openverse audio and ccMixter (CC BY: credit), Freesound (key). US-government military bands on Internet Archive (e.g. US Navy/Army/Air Force band recordings), the Musopen Collection on IA (Public Domain Mark; modern performances of classical works), CC0 libraries (Pixabay Music, Free Music Archive CC0, Wikimedia Commons `Category:Music` CC0/PD), and modern recordings released as CC0 (including AI-generated CC0 tracks: clean, but flag them as AI-made in the credit).
 - **Verify the license on the item page** (not just a search flag). Record: title, artist, URL, license. The pre-1923-recording-is-public-domain rule is a **US-only** statement; mention that for non-US release. CC-BY needs on-screen/description credit.
 - **Noise-floor check** before building: `scripts/noise_check.sh track.mp3`, or by hand:
 ```bash
@@ -142,7 +57,7 @@ ffmpeg -i track.mp3 -af astats=metadata=1:reset=1,ametadata=print:key=lavfi.asta
 
 ## 5. Creative process
 1. **Motifs per beat.** Write a 5-8 beat outline (setup, build, turn, release, end) and 3-6 search keywords per beat plus visual rhymes (circles, hands, doors, crowds, water, light).
-2. **Search wide.** Run every keyword against all sources: `python3 scripts/search_sources.py "clock" --type video -n 8 -o pool.json` (video), then again with `--type image`. Aim for a 60-150 candidate pool. Download candidates with `search_sources.py download URL -o raw/x.mp4` or the curl recipes. Keep `pool.json` metadata (source, page URL, license) - it feeds clips.csv.
+2. **Search wide.** Run every keyword against all sources (mix museums, space agencies and film archives; that's where the surprise comes from): `python3 scripts/search_sources.py "clock" --type video -n 8 -o pool.json` (video), then again with `--type image`. Aim for a 60-150 candidate pool. Download candidates with `search_sources.py download URL -o raw/x.mp4` or the curl recipes. Keep `pool.json` metadata (source, page URL, license) - it feeds clips.csv.
 3. **Look before you choose.** Contact sheets, never blind picks:
 ```bash
 scripts/contact_sheet.sh sheets raw/*.mp4 raw/*.jpg     # sheets/S00.png ... 8 files/sheet, 4 frames each, labelled
@@ -192,7 +107,7 @@ ffmpeg -y -i track.mp3 -filter_complex "[0:a]atrim=0:T1,asetpts=PTS-STARTPTS[a];
 1. **Frame per cut**: extract the mid-frame of every shot into a sheet (`ffmpeg -ss <mid> -i seg/NNN.mp4 -frames:v 1` then `contact_sheet.sh`) and look at each one at full size.
 2. **No text/watermarks**: no burned-in captions, logos, URLs, channel bugs, slates, or credits visible at any frame (check first and last 5 frames of each shot; crop/trim them out or drop the shot).
 3. **Kid-safety checklist** (default on): no violence, weapons being used, war/combat, blood, injuries, bodies, nudity, smoking/drinking as the focus, or disturbing/frightening imagery; no humiliation; death/loss only gentle and symbolic (candles, autumn leaves, sunsets, waves). Gov/military archives are full of hazards: the clip must be safe on its own, not just "usually".
-4. **Licensing**: every clip has a source, page URL, license (PD / CC0 / CC-BY...) in `clips.csv`; CC-BY needs credit in the deliverable; no NC/ND; recognisable private individuals in stills are fine for art, but avoid commercial implication. Music license verified (section 4). Note US-only PD claims.
+4. **Licensing**: run `python3 scripts/credits.py film-clips.csv -o credits.txt --all` for the credit lines. Every clip has a source, page URL, license (PD / CC0 / CC-BY...) in `clips.csv`; CC-BY needs credit in the deliverable; no NC/ND; recognisable private individuals in stills are fine for art, but avoid commercial implication. Music license verified (section 4). Note US-only PD claims.
 5. `clips.csv` columns: order, beat, source, shot_id, page_url, media_url, license, title, source_in_s, source_out_s, slow_factor, timeline_in_s, timeline_out_s (build.py writes it from plan.json `meta`).
 
 ## 8. Build with build.py (optional shortcut)
@@ -213,10 +128,9 @@ Check: duration within target; audio/video lengths equal; no black gaps; last fr
 - Gaps and caveats: sources that failed or rate-limited, low-res clips (PFA previews), splice time(s), clips that needed manual attention.
 - Offer 2-3 alternate looks/themes for the next film, since the fun is in the surprise.
 
-## Bundled helpers (this package's scripts/)
-Run from the skill folder. All need ffmpeg + python3; `beats.py` and `noise_check.sh` need numpy (`pip install -r requirements.txt`).
-- `python3 scripts/search_sources.py "QUERY" [--sources ia,nasa,...] [--type video|audio|image] [-n 6] [--pd-only] -o pool.json` - queries all 11 sources in parallel into one candidate pool (title, media_url, page_url, license, pd flag). `python3 scripts/search_sources.py download URL -o raw/x.mp4` downloads (https fix for NASA). Env: EUROPEANA_KEY, SI_API_KEY, PFA_IN=spies|stock-shots|iron-curtain.
-- `scripts/contact_sheet.sh OUT_DIR files...` - labelled contact sheets.
-- `scripts/noise_check.sh track.mp3 [prefix]` - CLEAN / BORDERLINE / NOISY verdict + spectrogram.
-- `python3 scripts/beats.py beats|splice ...` - beat grid and beat-aligned splice finder.
-- `python3 scripts/build.py plan.json` - render the film + clips.csv.
+## Bundled helpers (scripts/)
+Run from the skill folder. Need ffmpeg + python3; `beats.py`/`noise_check.sh` need numpy (`pip install -r requirements.txt`). Optional keys: copy `.env.example` to `.env`, fill what you have, then `set -a; . ./.env; set +a`.
+- `search_sources.py` - registry-driven search across all sources -> pool.json (`--list`, `--sources`, `--type`, `--pd-only`, `download`).
+- `contact_sheet.sh OUT files...` - labelled contact sheets.  `noise_check.sh track.mp3` - CLEAN/BORDERLINE/NOISY + spectrogram.
+- `beats.py beats|splice` - beat grid + beat-aligned splice.  `build.py plan.json` - render film + clips.csv.
+- `credits.py clips.csv -o credits.txt [--all]` - attribution text for CC BY items (+ music), flags NC/ND.

@@ -10,11 +10,12 @@ plan.json (see README for a full example):
   "frame": "crop" | "pad",                 # crop = fill 16:9 (per-shot "y" anchors the crop); pad = letterbox/pillarbox in black
   "look": "bw_punch" | "sepia" | "warm" | "none", "grain": 7,      # grain 0 disables
   "beats": [0.0, 0.41, ...],               # optional beat times (seconds) from beats.py -> shots may use "beats": N instead of "dur"
-  "music": {"file": "track.mp3", "end": 178.6, "splice": {"t1": 71.12, "t2": 143.87, "fade": 0.08},
+  "music": {"file": "track.mp3", "meta": {"title": "...", "creator": "...", "page_url": "...", "license": "..."}, "end": 178.6, "splice": {"t1": 71.12, "t2": 143.87, "fade": 0.08},
             "fade_in": 0.05, "length": 105.0, "fade_out_start": 103.6, "fade_out_dur": 1.4, "target_lufs": -16},
   "video_fade_out": {"start": 102.9, "dur": 1.65},
   "shots": [
-    {"src": "raw/a.mp4", "in": 2.0, "dur": 1.6 | "beats": 4, "y": 0.5, "levels": [t, e], "slow": 1.0, "meta": {...}},
+    {"src": "raw/a.mp4", "in": 2.0,  # "meta" = the pool.json entry from search_sources.py (source, title, page_url, license, attribution...)
+     "dur": 1.6 | "beats": 4, "y": 0.5, "levels": [t, e], "slow": 1.0, "meta": {...}},
     {"src": "raw/b.jpg", "dur": 2.5, "motion": "zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down", "y": 0.4, "meta": {...}}
   ]
 }
@@ -170,11 +171,17 @@ def main():
     csvp = os.path.splitext(plan["out"])[0] + "-clips.csv"
     with open(csvp, "w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["order", "beat", "source", "shot_id", "page_url", "media_url", "license", "title", "source_in_s", "source_out_s", "slow_factor", "timeline_in_s", "timeline_out_s"])
+        w.writerow(["order", "beat", "source", "shot_id", "page_url", "media_url", "license", "title", "source_in_s", "source_out_s", "slow_factor", "timeline_in_s", "timeline_out_s", "creator", "license_url", "attribution"])
         for n, (s, (t0, t1)) in enumerate(zip(plan["shots"], edges), 1):
             m = s.get("meta", {}); sl = s.get("slow_used", s.get("slow", 1.0)); sin = s.get("in", 0)
             w.writerow([n, s.get("beat", ""), m.get("source", ""), m.get("id", os.path.basename(s["src"])), m.get("page_url", ""), m.get("media_url", ""),
-                        m.get("license", ""), m.get("title", ""), f"{sin:.2f}", f"{sin + (t1 - t0) / sl:.2f}", sl, f"{t0:.2f}", f"{t1:.2f}"])
+                        m.get("license", ""), m.get("title", ""), f"{sin:.2f}", f"{sin + (t1 - t0) / sl:.2f}", sl, f"{t0:.2f}", f"{t1:.2f}",
+                        m.get("creator", ""), m.get("license_url", ""), m.get("attribution", "")])
+        mu = plan.get("music") or {}
+        if mu.get("meta"):  # music credit row (plan music.meta: title, creator, source, page_url, license, license_url, attribution)
+            mm = mu["meta"]
+            w.writerow(["music", "", mm.get("source", ""), os.path.basename(mu["file"]), mm.get("page_url", ""), mm.get("media_url", ""), mm.get("license", ""),
+                        mm.get("title", ""), "", "", "", "", "", mm.get("creator", ""), mm.get("license_url", ""), mm.get("attribution", "")])
     d = probe_dur(plan["out"])
     print(f"rendered {plan['out']} ({d:.1f}s, {len(frames)} shots) + {csvp}")
 
